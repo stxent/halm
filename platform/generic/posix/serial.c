@@ -139,6 +139,9 @@ static bool getPortRate(struct Serial *interface, uint32_t *actualRate)
         return true;
       }
     }
+
+    *actualRate = (uint32_t)encodedRate;
+    return true;
   }
 
   return false;
@@ -243,11 +246,13 @@ static enum Result streamInit(void *object, const void *configBase)
   struct Serial * const interface = object;
   enum Result res;
 
-  interface->callback = nullptr;
-  interface->callbackArgument = nullptr;
-
+  if (config->device == nullptr)
+    return E_VALUE;
   if (pthread_mutex_init(&interface->rxQueueLock, 0))
     return E_ERROR;
+
+  interface->callback = nullptr;
+  interface->callbackArgument = nullptr;
 
   interface->listener = malloc(sizeof(uv_poll_t));
   if (interface->listener == nullptr)

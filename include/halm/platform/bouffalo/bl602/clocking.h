@@ -6,7 +6,7 @@
 
 /**
  * @file
- * Clock configuration functions for i.MX RT106x series.
+ * Clock configuration functions for Bouffalo Lab BL602/BL604 chips.
  */
 
 #ifndef HALM_PLATFORM_BOUFFALO_CLOCKING_H_

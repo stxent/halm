@@ -91,6 +91,7 @@ static void dmaHandler(void *object)
     reg->CR = 0;
     reg->INTEN = 0;
 
+    dmaDisable(interface->outer);
     dmaDisable(interface->inner);
 
     if (transferStatus == E_ERROR)
@@ -263,7 +264,6 @@ static enum Result adcInit(void *object, const void *configBase)
   const uint32_t mask = adcSetupPins(&interface->base, interface->pins,
       config->pins, count);
 
-  resetInnerBuffers(interface);
   interface->base.control |= CR_SEL(mask);
   interface->mask = mask;
 
@@ -336,6 +336,23 @@ static enum Result adcHandlerInit(void *object, const void *configBase)
 static void adcHandlerClear(void *object)
 {
   struct AdcDmaStreamHandler * const stream = object;
+  struct AdcDmaStream * const interface = stream->parent;
+  const IrqState state = irqSave();
+
+  if (dmaStatus(interface->outer) == E_BUSY)
+  {
+    LPC_ADC_Type * const reg = interface->base.reg;
+
+    /* Stop automatic conversion and disable further requests */
+    reg->CR = 0;
+    reg->INTEN = 0;
+
+    dmaDisable(interface->outer);
+    dmaDisable(interface->inner);
+  }
+  dmaClear(interface->outer);
+  dmaClear(interface->inner);
+  irqRestore(state);
 
   while (!pointerQueueEmpty(&stream->requests))
   {
@@ -383,6 +400,8 @@ static enum Result adcHandlerEnqueue(void *object,
         /* Clear pending requests */
         for (size_t index = 0; index < interface->count; ++index)
           (void)reg->DR[interface->pins[index].channel];
+        /* Rebuild inner DMA ring */
+        resetInnerBuffers(interface);
 
         if (dmaEnable(interface->inner))
         {

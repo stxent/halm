@@ -291,6 +291,24 @@ static enum Result adcHandlerInit(void *object, const void *configBase)
 static void adcHandlerClear(void *object)
 {
   struct AdcDmaStreamHandler * const stream = object;
+  struct AdcDmaStream * const interface = stream->parent;
+  const IrqState state = irqSave();
+
+  if (dmaStatus(interface->dma) == E_BUSY)
+  {
+    const unsigned int number = interface->base.sequence & 1;
+    LPC_ADC_Type * const reg = interface->base.reg;
+
+    /* Stop further conversions */
+    reg->SEQ_CTRL[number] &= ~SEQ_CTRL_SEQ_ENA;
+
+    /* Disable DMA requests */
+    reg->INTEN &= ~INTEN_SEQ_INTEN(number);
+
+    dmaDisable(interface->dma);
+  }
+  dmaClear(interface->dma);
+  irqRestore(state);
 
   while (!pointerQueueEmpty(&stream->requests))
   {

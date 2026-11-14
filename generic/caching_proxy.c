@@ -32,6 +32,7 @@ static struct CachedBlock *findOldestBlock(struct CachingProxy *);
 static enum Result flushAll(struct CachingProxy *);
 static enum Result flushBlock(struct CachingProxy *, struct CachedBlock *);
 static void invalidateRange(struct CachingProxy *, uint64_t, size_t);
+static inline bool isOlder(uint32_t, uint32_t);
 static enum Result setPipePosition(struct CachingProxy *, uint64_t);
 /*----------------------------------------------------------------------------*/
 static enum Result interfaceInit(void *, const void *);
@@ -118,7 +119,7 @@ static struct CachedBlock *findOldestBlock(struct CachingProxy *interface)
     struct CachedBlock * const block = *pointerArrayAt(&interface->pool, index);
     assert(block->address != BLOCK_RESERVED);
 
-    if (result == nullptr || block->timestamp < result->timestamp)
+    if (result == nullptr || isOlder(block->timestamp, result->timestamp))
       result = block;
   }
 
@@ -181,6 +182,15 @@ static void invalidateRange(struct CachingProxy *interface, uint64_t address,
       block->timestamp = 0;
     }
   }
+}
+/*----------------------------------------------------------------------------*/
+static inline bool isOlder(uint32_t timestamp, uint32_t reference)
+{
+  /*
+   * Timestamp ordering for a wrapping counter: a negative signed distance
+   * means that the first timestamp precedes the second one.
+   */
+  return (int32_t)(timestamp - reference) < 0;
 }
 /*----------------------------------------------------------------------------*/
 static enum Result setPipePosition(struct CachingProxy *interface,
