@@ -271,10 +271,12 @@ static void dropMessage(struct Can *interface, size_t index)
 {
   NM_CAN_Type * const reg = interface->base.reg;
 
-  /* Clear pending interrupt and new data flag  */
+  /* Wait until the previous interface transfer is finished */
+  while (reg->IF[0].CREQ & CREQ_BUSY);
+
+  /* Clear pending interrupt and new data flag */
   reg->IF[0].CMASK = CMASK_NEWDAT | CMASK_CLRINTPND;
   reg->IF[0].CREQ = index;
-  while (reg->IF[0].CREQ & CREQ_BUSY);
 
 #ifdef CONFIG_PLATFORM_NUMICRO_CAN_COUNTERS
   ++interface->overrunCount;
@@ -426,20 +428,21 @@ static void interruptHandler(void *object)
 /*----------------------------------------------------------------------------*/
 static void invalidateMessageObject(struct Can *interface, size_t index)
 {
+  /* Use IF2 for message object invalidation */
   NM_CAN_Type * const reg = interface->base.reg;
 
+  /* Wait until the previous interface transfer is finished */
+  while (reg->IF[1].CREQ & CREQ_BUSY);
+
   /* Clear Message Valid flag */
-  reg->IF[0].ARB1 = 0;
-  reg->IF[0].ARB2 = 0;
+  reg->IF[1].ARB1 = 0;
+  reg->IF[1].ARB2 = 0;
 
   /* Disable reception and transmission interrupts, clear transmit request */
-  reg->IF[0].MCON = 0;
+  reg->IF[1].MCON = 0;
 
-  reg->IF[0].CMASK = CMASK_WR | CMASK_CONTROL | CMASK_ARB;
-  reg->IF[0].CREQ = index;
-
-  /* Wait until read/write action is finished */
-  while (reg->IF[0].CREQ & CREQ_BUSY);
+  reg->IF[1].CMASK = CMASK_WR | CMASK_CONTROL | CMASK_ARB;
+  reg->IF[1].CREQ = index;
 }
 /*----------------------------------------------------------------------------*/
 static bool isNextMessageValid(const void *buffer)
@@ -453,9 +456,13 @@ static bool isNextMessageValid(const void *buffer)
 static void listenForMessage(struct Can *interface, size_t index, uint32_t id,
     uint32_t mask)
 {
+  /* Use IF2 for acceptance filter programming */
   NM_CAN_Type * const reg = interface->base.reg;
 
-  reg->IF[0].MCON = MCON_EOB | MCON_UMASK | MCON_RXIE | MCON_DLC(8);
+  /* Wait until the previous interface transfer is finished */
+  while (reg->IF[1].CREQ & CREQ_BUSY);
+
+  reg->IF[1].MCON = MCON_EOB | MCON_UMASK | MCON_RXIE | MCON_DLC(8);
 
   uint16_t msk1 = 0;
   uint16_t msk2 = 0;
@@ -473,8 +480,8 @@ static void listenForMessage(struct Can *interface, size_t index, uint32_t id,
       msk2 |= MASK2_STD_ID_FROM_MASK(mask);
   }
 
-  reg->IF[0].MASK1 = msk1;
-  reg->IF[0].MASK2 = msk2;
+  reg->IF[1].MASK1 = msk1;
+  reg->IF[1].MASK2 = msk2;
 
   uint16_t arb1 = 0;
   uint16_t arb2 = ARB2_MSGVAL;
@@ -487,23 +494,28 @@ static void listenForMessage(struct Can *interface, size_t index, uint32_t id,
   else
     arb2 |= ARB2_STD_ID_FROM_ID(id);
 
-  reg->IF[0].ARB1 = arb1;
-  reg->IF[0].ARB2 = arb2;
+  reg->IF[1].ARB1 = arb1;
+  reg->IF[1].ARB2 = arb2;
 
   /* Active the Message Object */
-  reg->IF[0].CMASK = CMASK_WR | CMASK_CONTROL | CMASK_ARB | CMASK_MASK;
-  reg->IF[0].CREQ = index;
-  while (reg->IF[0].CREQ & CREQ_BUSY);
+  reg->IF[1].CMASK = CMASK_WR | CMASK_CONTROL | CMASK_ARB | CMASK_MASK;
+  reg->IF[1].CREQ = index;
 }
 /*----------------------------------------------------------------------------*/
 static void readMessage(struct Can *interface,
     struct CANStandardMessage *message, size_t index)
 {
+  /* Use IF1 for the reception path */
   NM_CAN_Type * const reg = interface->base.reg;
+
+  /* Wait until the previous interface transfer is finished */
+  while (reg->IF[0].CREQ & CREQ_BUSY);
 
   /* Read from Message Object to system memory and clear interrupt flag */
   reg->IF[0].CMASK = CMASK_DATA_A | CMASK_DATA_B | CMASK_CONTROL | CMASK_ARB;
   reg->IF[0].CREQ = index;
+
+  /* Wait until read/write action is finished */
   while (reg->IF[0].CREQ & CREQ_BUSY);
 
   const uint32_t arb1 = reg->IF[0].ARB1;
@@ -514,7 +526,6 @@ static void readMessage(struct Can *interface,
   reg->IF[0].MCON = MCON_EOB | MCON_UMASK | MCON_RXIE | MCON_DLC(8);
   reg->IF[0].CMASK = CMASK_WR | CMASK_CONTROL;
   reg->IF[0].CREQ = index;
-  while (reg->IF[0].CREQ & CREQ_BUSY);
 
   /* Fill message structure */
   message->flags = 0;
@@ -667,7 +678,11 @@ static void updateTxWatermark(struct Can *interface, size_t level)
 static void writeMessage(struct Can *interface,
     const struct CANStandardMessage *message, size_t index, bool last)
 {
+  /* Use IF2 for the transmission path */
   NM_CAN_Type * const reg = interface->base.reg;
+
+  /* Wait until the previous interface transfer is finished */
+  while (reg->IF[1].CREQ & CREQ_BUSY);
 
   /* Prepare values for the message interface registers */
   uint32_t arb1;
@@ -689,10 +704,10 @@ static void writeMessage(struct Can *interface,
     control |= MCON_DLC(message->length);
     memcpy(data, message->data, sizeof(data));
 
-    reg->IF[0].DAT_A1 = data[0];
-    reg->IF[0].DAT_A2 = data[1];
-    reg->IF[0].DAT_B1 = data[2];
-    reg->IF[0].DAT_B2 = data[3];
+    reg->IF[1].DAT_A1 = data[0];
+    reg->IF[1].DAT_A2 = data[1];
+    reg->IF[1].DAT_B1 = data[2];
+    reg->IF[1].DAT_B2 = data[3];
 
     /* Issue copying of data to Message Object */
     mask |= CMASK_DATA_A | CMASK_DATA_B;
@@ -715,16 +730,13 @@ static void writeMessage(struct Can *interface,
     arb2 |= ARB2_STD_ID_FROM_ID(message->id);
   }
 
-  reg->IF[0].MCON = control;
+  reg->IF[1].MCON = control;
 
-  reg->IF[0].ARB1 = arb1;
-  reg->IF[0].ARB2 = arb2;
+  reg->IF[1].ARB1 = arb1;
+  reg->IF[1].ARB2 = arb2;
 
-  reg->IF[0].CMASK = mask;
-  reg->IF[0].CREQ = index;
-
-  /* Wait until read/write action is finished */
-  while (reg->IF[0].CREQ & CREQ_BUSY);
+  reg->IF[1].CMASK = mask;
+  reg->IF[1].CREQ = index;
 
 #ifdef CONFIG_PLATFORM_NUMICRO_CAN_COUNTERS
   ++interface->txCount;

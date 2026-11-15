@@ -12,8 +12,9 @@
 #include <assert.h>
 #include <string.h>
 /*----------------------------------------------------------------------------*/
-#define DEFAULT_POLL_RATE     100
-#define DEFAULT_POLL_TIMEOUT  1000 /* Milliseconds */
+#define POLL_RATE_DEFAULT     100
+#define POLL_RATE_MAX         UINT16_MAX
+#define POLL_TIMEOUT_DEFAULT  1000 /* Milliseconds */
 
 enum
 {
@@ -549,11 +550,13 @@ static void resetMode(struct Spim *interface)
 /*----------------------------------------------------------------------------*/
 static void updateTimeoutRetries(struct Spim *interface, uint32_t timeout)
 {
+  assert(timeout <= UINT16_MAX);
+
   /* Set the number of polling attempts before a timeout error */
   const uint32_t rate = timerGetFrequency(interface->timer)
       / timerGetOverflow(interface->timer);
 
-  interface->limit = ((uint64_t)timeout * rate + 999) / 1000;
+  interface->limit = (rate * timeout + 999) / 1000;
   assert(interface->limit);
 }
 /*----------------------------------------------------------------------------*/
@@ -669,6 +672,7 @@ static enum Result spimInit(void *object, const void *configBase)
   assert(config != nullptr);
   assert(config->timer != nullptr);
   assert(config->delay <= CTL1_IDLETIME_MAX + 1);
+  assert(config->poll <= POLL_RATE_MAX);
   // TODO Additional requirements for cache mode and cipher mode
   assert(config->timeout <= DMMCTL_DESELTIM_MAX + 1);
 
@@ -703,8 +707,8 @@ static enum Result spimInit(void *object, const void *configBase)
   resetContext(interface);
 
   /* Configure polling timer */
-  const uint32_t pollRate = config->poll ? config->poll : DEFAULT_POLL_RATE;
-  const uint32_t overflow = timerGetFrequency(interface->timer) / pollRate;
+  const uint32_t rate = config->poll ? config->poll : POLL_RATE_DEFAULT;
+  const uint32_t overflow = timerGetFrequency(interface->timer) / rate;
 
   if (!overflow)
     return E_VALUE;
@@ -712,7 +716,7 @@ static enum Result spimInit(void *object, const void *configBase)
   timerSetAutostop(interface->timer, true);
   timerSetCallback(interface->timer, timerInterruptHandler, interface);
   timerSetOverflow(interface->timer, overflow);
-  updateTimeoutRetries(interface, DEFAULT_POLL_TIMEOUT);
+  updateTimeoutRetries(interface, POLL_TIMEOUT_DEFAULT);
 
   /* Disable interrupts */
   irqDisable(interface->base.irq);
@@ -1009,7 +1013,7 @@ static enum Result spimSetParam(void *object, int parameter, const void *data)
       const uint32_t value = *(const uint32_t *)data;
 
       updateTimeoutRetries(interface, value);
-      break;
+      return E_OK;
     }
 
     default:

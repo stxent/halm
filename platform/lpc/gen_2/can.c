@@ -273,10 +273,12 @@ static void dropMessage(struct Can *interface, size_t index)
 {
   LPC_CAN_Type * const reg = interface->base.reg;
 
-  /* Clear pending interrupt and new data flag  */
+  /* Wait until the previous interface transfer is finished */
+  while (reg->IF[0].CMDREQ & CMDREQ_BUSY);
+
+  /* Clear pending interrupt and new data flag */
   reg->IF[0].CMDMSK = CMDMSK_NEWDAT | CMDMSK_CLRINTPND;
   reg->IF[0].CMDREQ = index;
-  while (reg->IF[0].CMDREQ & CMDREQ_BUSY);
 
 #ifdef CONFIG_PLATFORM_LPC_CAN_COUNTERS
   ++interface->overrunCount;
@@ -427,20 +429,21 @@ static void interruptHandler(void *object)
 /*----------------------------------------------------------------------------*/
 static void invalidateMessageObject(struct Can *interface, size_t index)
 {
+  /* Use IF2 for message object invalidation */
   LPC_CAN_Type * const reg = interface->base.reg;
 
+  /* Wait until the previous interface transfer is finished */
+  while (reg->IF[1].CMDREQ & CMDREQ_BUSY);
+
   /* Clear Message Valid flag */
-  reg->IF[0].ARB1 = 0;
-  reg->IF[0].ARB2 = 0;
+  reg->IF[1].ARB1 = 0;
+  reg->IF[1].ARB2 = 0;
 
   /* Disable reception and transmission interrupts, clear transmit request */
-  reg->IF[0].MCTRL = 0;
+  reg->IF[1].MCTRL = 0;
 
-  reg->IF[0].CMDMSK = CMDMSK_WR | CMDMSK_CTRL | CMDMSK_ARB;
-  reg->IF[0].CMDREQ = index;
-
-  /* Wait until read/write action is finished */
-  while (reg->IF[0].CMDREQ & CMDREQ_BUSY);
+  reg->IF[1].CMDMSK = CMDMSK_WR | CMDMSK_CTRL | CMDMSK_ARB;
+  reg->IF[1].CMDREQ = index;
 }
 /*----------------------------------------------------------------------------*/
 static bool isNextMessageValid(const void *buffer)
@@ -454,9 +457,13 @@ static bool isNextMessageValid(const void *buffer)
 static void listenForMessage(struct Can *interface, size_t index, uint32_t id,
     uint32_t mask)
 {
+  /* Use IF2 for acceptance filter programming */
   LPC_CAN_Type * const reg = interface->base.reg;
 
-  reg->IF[0].MCTRL = MCTRL_EOB | MCTRL_UMASK | MCTRL_RXIE | MCTRL_DLC(8);
+  /* Wait until the previous interface transfer is finished */
+  while (reg->IF[1].CMDREQ & CMDREQ_BUSY);
+
+  reg->IF[1].MCTRL = MCTRL_EOB | MCTRL_UMASK | MCTRL_RXIE | MCTRL_DLC(8);
 
   uint16_t msk1 = 0;
   uint16_t msk2 = 0;
@@ -474,8 +481,8 @@ static void listenForMessage(struct Can *interface, size_t index, uint32_t id,
       msk2 |= MSK2_STD_ID_FROM_MASK(mask);
   }
 
-  reg->IF[0].MSK1 = msk1;
-  reg->IF[0].MSK2 = msk2;
+  reg->IF[1].MSK1 = msk1;
+  reg->IF[1].MSK2 = msk2;
 
   uint16_t arb1 = 0;
   uint16_t arb2 = ARB2_MSGVAL;
@@ -488,23 +495,28 @@ static void listenForMessage(struct Can *interface, size_t index, uint32_t id,
   else
     arb2 |= ARB2_STD_ID_FROM_ID(id);
 
-  reg->IF[0].ARB1 = arb1;
-  reg->IF[0].ARB2 = arb2;
+  reg->IF[1].ARB1 = arb1;
+  reg->IF[1].ARB2 = arb2;
 
   /* Active the Message Object */
-  reg->IF[0].CMDMSK = CMDMSK_WR | CMDMSK_CTRL | CMDMSK_ARB | CMDMSK_MASK;
-  reg->IF[0].CMDREQ = index;
-  while (reg->IF[0].CMDREQ & CMDREQ_BUSY);
+  reg->IF[1].CMDMSK = CMDMSK_WR | CMDMSK_CTRL | CMDMSK_ARB | CMDMSK_MASK;
+  reg->IF[1].CMDREQ = index;
 }
 /*----------------------------------------------------------------------------*/
 static void readMessage(struct Can *interface,
     struct CANStandardMessage *message, size_t index)
 {
+  /* Use IF1 for the reception path */
   LPC_CAN_Type * const reg = interface->base.reg;
+
+  /* Wait until the previous interface transfer is finished */
+  while (reg->IF[0].CMDREQ & CMDREQ_BUSY);
 
   /* Read from Message Object to system memory and clear interrupt flag */
   reg->IF[0].CMDMSK = CMDMSK_DATA_A | CMDMSK_DATA_B | CMDMSK_CTRL | CMDMSK_ARB;
   reg->IF[0].CMDREQ = index;
+
+  /* Wait until read/write action is finished */
   while (reg->IF[0].CMDREQ & CMDREQ_BUSY);
 
   const uint32_t arb1 = reg->IF[0].ARB1;
@@ -515,7 +527,6 @@ static void readMessage(struct Can *interface,
   reg->IF[0].MCTRL = MCTRL_EOB | MCTRL_UMASK | MCTRL_RXIE | MCTRL_DLC(8);
   reg->IF[0].CMDMSK = CMDMSK_WR | CMDMSK_CTRL;
   reg->IF[0].CMDREQ = index;
-  while (reg->IF[0].CMDREQ & CMDREQ_BUSY);
 
   /* Fill message structure */
   message->flags = 0;
@@ -668,7 +679,11 @@ static void updateTxWatermark(struct Can *interface, size_t level)
 static void writeMessage(struct Can *interface,
     const struct CANStandardMessage *message, size_t index, bool last)
 {
+  /* Use IF2 for the transmission path */
   LPC_CAN_Type * const reg = interface->base.reg;
+
+  /* Wait until the previous interface transfer is finished */
+  while (reg->IF[1].CMDREQ & CMDREQ_BUSY);
 
   /* Prepare values for the message interface registers */
   uint32_t arb1;
@@ -690,10 +705,10 @@ static void writeMessage(struct Can *interface,
     control |= MCTRL_DLC(message->length);
     memcpy(data, message->data, sizeof(data));
 
-    reg->IF[0].DA1 = data[0];
-    reg->IF[0].DA2 = data[1];
-    reg->IF[0].DB1 = data[2];
-    reg->IF[0].DB2 = data[3];
+    reg->IF[1].DA1 = data[0];
+    reg->IF[1].DA2 = data[1];
+    reg->IF[1].DB1 = data[2];
+    reg->IF[1].DB2 = data[3];
 
     /* Issue copying of data to Message Object */
     mask |= CMDMSK_DATA_A | CMDMSK_DATA_B;
@@ -716,16 +731,13 @@ static void writeMessage(struct Can *interface,
     arb2 |= ARB2_STD_ID_FROM_ID(message->id);
   }
 
-  reg->IF[0].MCTRL = control;
+  reg->IF[1].MCTRL = control;
 
-  reg->IF[0].ARB1 = arb1;
-  reg->IF[0].ARB2 = arb2;
+  reg->IF[1].ARB1 = arb1;
+  reg->IF[1].ARB2 = arb2;
 
-  reg->IF[0].CMDMSK = mask;
-  reg->IF[0].CMDREQ = index;
-
-  /* Wait until read/write action is finished */
-  while (reg->IF[0].CMDREQ & CMDREQ_BUSY);
+  reg->IF[1].CMDMSK = mask;
+  reg->IF[1].CMDREQ = index;
 
 #ifdef CONFIG_PLATFORM_LPC_CAN_COUNTERS
   ++interface->txCount;

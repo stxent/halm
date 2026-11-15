@@ -104,7 +104,10 @@ enum SPIMParameter
   IF_SPIM_DATA_SERIAL,
   /** Command response. Parameter type is \p uint32_t. */
   IF_SPIM_RESPONSE,
-  /** Command timeout in milliseconds. Parameter type is \p uint32_t. */
+  /**
+   * Command timeout in milliseconds. Maximum allowed value is 60000 ms.
+   * Parameter type is \p uint32_t.
+   */
   IF_SPIM_TIMEOUT,
 
   /** End of the list. */

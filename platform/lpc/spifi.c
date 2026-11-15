@@ -301,8 +301,16 @@ static void resetMode(struct Spifi *interface)
 /*----------------------------------------------------------------------------*/
 static void updateTimeout(struct Timer *timer, uint32_t timeout)
 {
+  assert(timeout <= UINT16_MAX);
+
+  /*
+   * Fast division by 1000 using reciprocal fixed-point math.
+   * Frequency width is 28-bit; timeout width is assumed to be 16-bit.
+   * Multiplier 0x83127 is the magic number for a 29-bit shift.
+   */
   const uint32_t frequency = timerGetFrequency(timer);
-  const uint32_t overflow = ((uint64_t)frequency * timeout + 999) / 1000;
+  const uint64_t intermediate = (uint64_t)frequency * timeout + 999;
+  const uint32_t overflow = intermediate * 0x83127 >> 29;
 
   assert(overflow);
   timerSetOverflow(timer, overflow);
