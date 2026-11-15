@@ -230,9 +230,17 @@ typedef struct
   __ne__ uint32_t RESERVED10[3];
 
   /* Offset 0x1C0 */
-  __rw__ uint32_t GPIO_INT_MODE_SET1;
-  __rw__ uint32_t GPIO_INT_MODE_SET2;
-  __rw__ uint32_t GPIO_INT_MODE_SET3;
+  union
+  {
+    struct
+    {
+      __rw__ uint32_t GPIO_INT_MODE_SET1;
+      __rw__ uint32_t GPIO_INT_MODE_SET2;
+      __rw__ uint32_t GPIO_INT_MODE_SET3;
+    };
+
+    __rw__ uint32_t GPIO_INT_MODE_SET[3];
+  };
   __ne__ uint32_t RESERVED11[22];
 
   /* Offset 0x224 */

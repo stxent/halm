@@ -104,6 +104,17 @@ config PLATFORM_BOUFFALO_I2C
 	default y
 	depends on PLATFORM_BOUFFALO_I2C_BASE
 
+config PLATFORM_BOUFFALO_PININT
+	bool "Pin interrupt"
+	default y
+	help
+	  This is the driver for the GPIO pin interrupts.
+
+config PLATFORM_BOUFFALO_PININT_NO_DEINIT
+	bool
+	default y if PLATFORM_BOUFFALO_NO_DEINIT
+	depends on PLATFORM_BOUFFALO_PININT
+
 config PLATFORM_BOUFFALO_PWM
 	bool "PWM"
 	default y
