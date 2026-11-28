@@ -11,6 +11,7 @@
 #ifndef HALM_CORE_X86_IRQ_H_
 #define HALM_CORE_X86_IRQ_H_
 /*----------------------------------------------------------------------------*/
+#include <xcore/asm.h>
 #include <xcore/helpers.h>
 /*----------------------------------------------------------------------------*/
 typedef unsigned int IrqNumber;
@@ -19,14 +20,12 @@ typedef unsigned int IrqState;
 /*----------------------------------------------------------------------------*/
 BEGIN_DECLS
 
-static inline void irqRestore(IrqState)
-{
-}
+void irqRestore(IrqState);
+IrqState irqSave(void);
 
-static inline IrqState irqSave(void)
-{
-  return 0;
-}
+END_DECLS
+/*----------------------------------------------------------------------------*/
+BEGIN_DECLS
 
 static inline IrqPriority irqGetPriority(IrqNumber)
 {
@@ -39,10 +38,12 @@ static inline void irqSetPriority(IrqNumber, IrqPriority)
 
 static inline void irqEnable(IrqNumber)
 {
+  barrier();
 }
 
 static inline void irqDisable(IrqNumber)
 {
+  barrier();
 }
 
 static inline void irqClearPending(IrqNumber)

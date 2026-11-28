@@ -18,7 +18,11 @@
 /*----------------------------------------------------------------------------*/
 extern void *WQ_DEFAULT;
 /*----------------------------------------------------------------------------*/
+#ifndef CONFIG_WQ_PROFILE_HR
 typedef uint32_t WqCounter;
+#else
+typedef uint64_t WqCounter;
+#endif
 
 #define WQ_COUNTER_MAX_GENERIC(value) _Generic((value), \
     unsigned long long: ULLONG_MAX, \
@@ -32,13 +36,8 @@ struct WqInfo
 {
   size_t watermark;
   WqCounter loops;
+  WqCounter rejects;
   WqCounter uptime;
-
-  struct
-  {
-    WqCounter max;
-    WqCounter min;
-  } latency;
 };
 
 struct WqTaskInfo
@@ -52,6 +51,12 @@ struct WqTaskInfo
     WqCounter min;
     WqCounter total;
   } execution;
+
+  struct
+  {
+    WqCounter max;
+    WqCounter total;
+  } latency;
 };
 
 typedef void (*WqProfileCallback)(void *, const struct WqTaskInfo *);
@@ -62,7 +67,7 @@ struct WorkQueueClass
   CLASS_HEADER
 
   enum Result (*add)(void *, void (*)(void *), void *);
-  void (*profile)(void *, WqProfileCallback, void *);
+  void (*profile)(void *, WqProfileCallback, void *, bool);
   void (*statistics)(void *, struct WqInfo *);
   enum Result (*start)(void *);
   void (*stop)(void *);
@@ -90,17 +95,19 @@ static inline enum Result wqAdd(void *wq, void (*callback)(void *),
 }
 
 /**
- * Request information about execution times.
+ * Request information about execution and latency times.
  * Function invokes user callback for each task descriptor.
  * @param wq Pointer to a Work Queue object.
  * @param callback Pointer to the callback function.
  * @param argument Callback argument.
+ * @param clear Clear acumulated statistics.
  * @return Information about Work Queue execution.
  */
 static inline void wqProfile(void *wq, WqProfileCallback callback,
-    void *argument)
+    void *argument, bool clear)
 {
-  ((const struct WorkQueueClass *)CLASS(wq))->profile(wq, callback, argument);
+  ((const struct WorkQueueClass *)CLASS(wq))->profile(wq, callback,
+      argument, clear);
 }
 
 /**

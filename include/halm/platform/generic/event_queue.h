@@ -10,5 +10,14 @@
 #include <halm/wq.h>
 /*----------------------------------------------------------------------------*/
 extern const struct WorkQueueClass * const EventQueue;
+
+struct EventQueueConfig
+{
+  /**
+   * Optional: Number of cached task descriptors in the profiling
+   * metadata array. Leave as zero when profiling is disabled.
+   */
+  size_t size;
+};
 /*----------------------------------------------------------------------------*/
 #endif /* HALM_PLATFORM_GENERIC_EVENT_QUEUE_H_ */

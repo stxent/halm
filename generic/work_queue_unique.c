@@ -31,6 +31,12 @@ struct WqTaskBucket
     WqCounter min;
     WqCounter total;
   } execution;
+
+  struct
+  {
+    WqCounter max;
+    WqCounter total;
+  } latency;
 #endif
 
   bool pending;
@@ -48,12 +54,7 @@ struct WorkQueueUnique
   WqTaskQueue tasks;
 
 #ifdef CONFIG_GENERIC_WQ_UNIQUE_PROFILE
-  struct
-  {
-    WqCounter max;
-    WqCounter min;
-  } latency;
-
+  WqCounter rejects;
   WqCounter timestamp;
 #endif
 
@@ -83,7 +84,7 @@ static enum Result workQueueStart(void *);
 #endif
 
 #ifdef CONFIG_GENERIC_WQ_UNIQUE_PROFILE
-  static void workQueueProfile(void *, WqProfileCallback, void *);
+  static void workQueueProfile(void *, WqProfileCallback, void *, bool);
 #else
 #  define workQueueProfile nullptr
 #endif
@@ -194,14 +195,16 @@ static enum Result workQueueAdd(void *object, void (*callback)(void *),
 {
   assert(callback != nullptr);
 
-  struct WorkQueueUnique * const wq = object;
-  struct WqTaskBucket *bucket;
-  size_t index;
-
   const struct WqTask task = {
       .callback = callback,
       .argument = argument
   };
+  struct WorkQueueUnique * const wq = object;
+  struct WqTaskBucket *bucket = nullptr;
+  enum Result res = E_FULL;
+  size_t index;
+
+  /* Critical section begin */
   const IrqState state = irqSave();
 
   if (!findTaskBucket(wq, &task, &index))
@@ -219,13 +222,11 @@ static enum Result workQueueAdd(void *object, void (*callback)(void *),
       bucket->execution.max = 0;
       bucket->execution.min = WQ_COUNTER_MAX;
       bucket->execution.total = 0;
+      bucket->latency.max = 0;
+      bucket->latency.total = 0;
 #endif
 
       wqTaskArrayInsert(&wq->buckets, index, bucket);
-    }
-    else
-    {
-      bucket = nullptr;
     }
   }
   else
@@ -233,36 +234,48 @@ static enum Result workQueueAdd(void *object, void (*callback)(void *),
     bucket = *wqTaskArrayAt(&wq->buckets, index);
   }
 
-  enum Result res;
-
   if (bucket != nullptr)
   {
+    assert(bucket->task.callback == callback
+        && bucket->task.argument == argument);
+
     if (!bucket->pending)
     {
       bucket->pending = true;
-      wqTaskQueuePushBack(&wq->tasks, bucket);
 
+#ifdef CONFIG_GENERIC_WQ_UNIQUE_PROFILE
+      bucket->timestamp = wqGetTime();
+#endif
+
+      wqTaskQueuePushBack(&wq->tasks, bucket);
       res = E_OK;
     }
     else
       res = E_BUSY;
   }
-  else
-    res = E_FULL;
+
+#ifdef CONFIG_GENERIC_WQ_UNIQUE_PROFILE
+  if (res != E_OK)
+    ++wq->rejects;
+#endif
 
   irqRestore(state);
+  /* Critical section end */
+
   return res;
 }
 /*----------------------------------------------------------------------------*/
 #ifdef CONFIG_GENERIC_WQ_UNIQUE_PROFILE
 static void workQueueProfile(void *object, WqProfileCallback callback,
-    void *argument)
+    void *argument, bool clear)
 {
   struct WorkQueueUnique * const wq = object;
 
   for (size_t index = 0; index < wqTaskArraySize(&wq->buckets); ++index)
   {
     struct WqTaskBucket * const bucket = *wqTaskArrayAt(&wq->buckets, index);
+
+    /* Critical section begin */
     const IrqState state = irqSave();
 
     const struct WqTaskInfo info = {
@@ -272,10 +285,26 @@ static void workQueueProfile(void *object, WqProfileCallback callback,
             bucket->execution.max,
             bucket->execution.min != WQ_COUNTER_MAX ? bucket->execution.min : 0,
             bucket->execution.total
+        },
+        .latency = {
+            bucket->latency.max,
+            bucket->latency.total
         }
     };
 
+    if (clear)
+    {
+      bucket->count = 0;
+      bucket->execution.max = 0;
+      bucket->execution.min = WQ_COUNTER_MAX;
+      bucket->execution.total = 0;
+      bucket->latency.max = 0;
+      bucket->latency.total = 0;
+    }
+
     irqRestore(state);
+    /* Critical section end */
+
     callback(argument, &info);
   }
 }
@@ -291,13 +320,14 @@ static enum Result workQueueStart(void *object)
 #endif
 
 #ifdef CONFIG_GENERIC_WQ_UNIQUE_PROFILE
+  /* Critical section begin */
   state = irqSave();
 
-  wq->latency.max = 0;
-  wq->latency.min = WQ_COUNTER_MAX;
+  wq->rejects = 0;
   wq->timestamp = wqGetTime();
 
   irqRestore(state);
+  /* Critical section end */
 #endif
 
 #ifdef CONFIG_GENERIC_WQ_LOAD
@@ -351,10 +381,9 @@ static enum Result workQueueStart(void *object)
       /* Critical section begin */
       state = irqSave();
 
-      if (wq->latency.min > latency)
-        wq->latency.min = latency;
-      if (wq->latency.max < latency)
-        wq->latency.max = latency;
+      if (bucket->latency.max < latency)
+        bucket->latency.max = latency;
+      bucket->latency.total += latency;
 
       if (bucket->execution.min > execution)
         bucket->execution.min = execution;
@@ -380,20 +409,13 @@ static void workQueueStatistics(void *object, struct WqInfo *statistics)
   struct WorkQueueUnique * const wq = object;
 
 #ifdef CONFIG_GENERIC_WQ_UNIQUE_PROFILE
-  const IrqState state = irqSave();
-
-  statistics->watermark = wqTaskArraySize(&wq->buckets);
+  statistics->rejects = wq->rejects;
   statistics->uptime = wqGetTime() - wq->timestamp;
-  statistics->latency.max = wq->latency.max;
-  statistics->latency.min = wq->latency.min != WQ_COUNTER_MAX ?
-      wq->latency.min : 0;
-
-  irqRestore(state);
+  statistics->watermark = wqTaskArraySize(&wq->buckets);
 #else
-  statistics->watermark = 0;
+  statistics->rejects = 0;
   statistics->uptime = 0;
-  statistics->latency.max = 0;
-  statistics->latency.min = 0;
+  statistics->watermark = 0;
 #endif
 
 #ifdef CONFIG_GENERIC_WQ_UNIQUE_LOAD

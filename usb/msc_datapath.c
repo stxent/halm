@@ -566,8 +566,6 @@ enum Result datapathInit(struct MscQueryHandler *handler,
 {
   if (!pointerArrayInit(&handler->usbPool, DATA_QUEUE_SIZE))
     return E_MEMORY;
-  if (!pointerQueueInit(&handler->usbQueue, DATA_QUEUE_SIZE))
-    return E_MEMORY;
 
   for (size_t index = 0; index < DATA_QUEUE_SIZE; ++index)
   {
@@ -596,7 +594,6 @@ void datapathDeinit(struct MscQueryHandler *handler)
   pointerQueueDeinit(&handler->storageQueries);
   pointerArrayDeinit(&handler->queryPool);
 
-  pointerQueueDeinit(&handler->usbQueue);
   pointerArrayDeinit(&handler->usbPool);
 }
 /*----------------------------------------------------------------------------*/

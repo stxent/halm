@@ -125,7 +125,6 @@ struct MscQueryHandler
   void (*trampoline)(struct Msc *);
 
   PointerArray usbPool;
-  PointerQueue usbQueue;
 
   size_t currentQueryLength;
   uint64_t currentQueryPosition;

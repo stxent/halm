@@ -13,7 +13,9 @@
 /*----------------------------------------------------------------------------*/
 struct WqTaskDescriptor
 {
-  void (*task)(void *);
+  void (*callback)(void *);
+  void *argument;
+
   WqCounter count;
 
   struct
@@ -22,6 +24,12 @@ struct WqTaskDescriptor
     WqCounter min;
     WqCounter total;
   } execution;
+
+  struct
+  {
+    WqCounter max;
+    WqCounter total;
+  } latency;
 };
 
 struct WqTask
@@ -35,7 +43,7 @@ struct WqTask
 #endif
 };
 
-DEFINE_ARRAY(struct WqTaskDescriptor, WqTaskInfo, wqTaskInfo)
+DEFINE_ARRAY(struct WqTaskDescriptor *, WqTaskInfo, wqTaskInfo)
 DEFINE_QUEUE(struct WqTask, WqTask, wqTask)
 
 struct WorkQueueDefault
@@ -44,16 +52,12 @@ struct WorkQueueDefault
   WqTaskQueue tasks;
 
 #ifdef CONFIG_GENERIC_WQ_PROFILE
-  struct
-  {
-    WqCounter max;
-    WqCounter min;
-  } latency;
-
+  WqCounter rejects;
   WqCounter timestamp;
-  WqTaskInfoArray info;
-
   size_t watermark;
+
+  struct WqTaskDescriptor *pool;
+  WqTaskInfoArray info;
 #endif
 
 #ifdef CONFIG_GENERIC_WQ_LOAD
@@ -67,8 +71,10 @@ struct WorkQueueDefault
 };
 /*----------------------------------------------------------------------------*/
 #ifdef CONFIG_GENERIC_WQ_PROFILE
-static struct WqTaskDescriptor *findTaskInfo(struct WorkQueueDefault *,
-    void (*)(void *));
+static bool findTaskInfo(struct WorkQueueDefault *, const struct WqTask *,
+    size_t *);
+static int taskComparator(const struct WqTaskDescriptor *,
+    const struct WqTask *);
 #endif
 /*----------------------------------------------------------------------------*/
 static enum Result workQueueInit(void *, const void *);
@@ -82,7 +88,7 @@ static enum Result workQueueStart(void *);
 #endif
 
 #ifdef CONFIG_GENERIC_WQ_PROFILE
-  static void workQueueProfile(void *, WqProfileCallback, void *);
+  static void workQueueProfile(void *, WqProfileCallback, void *, bool);
 #else
 #  define workQueueProfile nullptr
 #endif
@@ -111,19 +117,53 @@ const struct WorkQueueClass * const WorkQueue =
 };
 /*----------------------------------------------------------------------------*/
 #ifdef CONFIG_GENERIC_WQ_PROFILE
-static struct WqTaskDescriptor *findTaskInfo(struct WorkQueueDefault *wq,
-    void (*task)(void *))
+static bool findTaskInfo(struct WorkQueueDefault *wq, const struct WqTask *task,
+    size_t *index)
 {
-  for (size_t index = 0; index < wqTaskInfoArraySize(&wq->info); ++index)
-  {
-    struct WqTaskDescriptor * const current =
-        wqTaskInfoArrayAt(&wq->info, index);
+  WqTaskInfoArray * const info = &wq->info;
+  size_t left = 0;
+  size_t right = wqTaskInfoArraySize(info);
 
-    if (current->task == task)
-      return current;
+  while (left != right)
+  {
+    const size_t middle = (left + right) / 2;
+    const struct WqTaskDescriptor * const current =
+        *wqTaskInfoArrayAt(info, middle);
+    const int result = taskComparator(current, task);
+
+    if (result > 0)
+    {
+      right = middle;
+    }
+    else if (result < 0)
+    {
+      left = middle + 1;
+    }
+    else
+    {
+      *index = middle;
+      return true;
+    }
   }
 
-  return nullptr;
+  *index = left;
+  return false;
+}
+#endif
+/*----------------------------------------------------------------------------*/
+#ifdef CONFIG_GENERIC_WQ_PROFILE
+static int taskComparator(const struct WqTaskDescriptor *a,
+    const struct WqTask *b)
+{
+  if ((uintptr_t)a->callback > (uintptr_t)b->callback)
+    return 1;
+  if ((uintptr_t)a->callback < (uintptr_t)b->callback)
+    return -1;
+
+  if (a->argument == b->argument)
+    return 0;
+  else
+    return ((uintptr_t)a->argument > (uintptr_t)b->argument) ? 1 : -1;
 }
 #endif
 /*----------------------------------------------------------------------------*/
@@ -136,6 +176,10 @@ static enum Result workQueueInit(void *object, const void *configBase)
   struct WorkQueueDefault * const wq = object;
 
 #ifdef CONFIG_GENERIC_WQ_PROFILE
+  wq->pool = malloc(sizeof(struct WqTaskDescriptor) * config->size);
+  if (wq->pool == nullptr)
+    return E_MEMORY;
+
   if (!wqTaskInfoArrayInit(&wq->info, config->size))
     return E_MEMORY;
 #endif
@@ -156,6 +200,7 @@ static void workQueueDeinit(void *object)
 
 #ifdef CONFIG_GENERIC_WQ_PROFILE
   wqTaskInfoArrayDeinit(&wq->info);
+  free(wq->pool);
 #endif /* CONFIG_GENERIC_WQ_PROFILE */
 }
 #endif /* CONFIG_GENERIC_WQ_NONSTOP */
@@ -166,75 +211,119 @@ static enum Result workQueueAdd(void *object, void (*callback)(void *),
   assert(callback != nullptr);
 
   struct WorkQueueDefault * const wq = object;
+  enum Result res = E_FULL;
+
+  /* Critical section begin */
   const IrqState state = irqSave();
-  enum Result res;
 
   if (!wqTaskQueueFull(&wq->tasks))
   {
 #ifdef CONFIG_GENERIC_WQ_PROFILE
-    const size_t watermark = wqTaskQueueSize(&wq->tasks) + 1;
-    struct WqTaskDescriptor *entry = findTaskInfo(wq, callback);
-
-    if (entry == nullptr)
-    {
-      const struct WqTaskDescriptor info = {
-          .task = callback,
-          .count = 0,
-          .execution = {0, WQ_COUNTER_MAX, 0}
-      };
-
-      wqTaskInfoArrayPushBack(&wq->info, info);
-      entry = wqTaskInfoArrayAt(&wq->info, wqTaskInfoArraySize(&wq->info) - 1);
-    }
-
-    if (wq->watermark < watermark)
-      wq->watermark = watermark;
-
-    const struct WqTask task = {
+    struct WqTask task = {
         .callback = callback,
         .argument = argument,
-        .info = entry,
+        .info = nullptr,
         .timestamp = wqGetTime()
     };
+
+    const size_t watermark = wqTaskQueueSize(&wq->tasks) + 1;
+    size_t index;
+
+    if (!findTaskInfo(wq, &task, &index))
+    {
+      if (!wqTaskInfoArrayFull(&wq->info))
+      {
+        task.info = &wq->pool[wqTaskInfoArraySize(&wq->info)];
+        *task.info = (struct WqTaskDescriptor){
+            .callback = callback,
+            .argument = argument,
+            .count = 0,
+            .execution = {0, WQ_COUNTER_MAX, 0},
+            .latency = {0, 0}
+        };
+
+        wqTaskInfoArrayInsert(&wq->info, index, task.info);
+      }
+    }
+    else
+    {
+      task.info = *wqTaskInfoArrayAt(&wq->info, index);
+    }
+
+    if (task.info != nullptr)
+    {
+      assert(task.info->callback == callback
+          && task.info->argument == argument);
+
+      if (wq->watermark < watermark)
+        wq->watermark = watermark;
+
+      wqTaskQueuePushBack(&wq->tasks, task);
+      res = E_OK;
+    }
 #else
     const struct WqTask task = {
         .callback = callback,
         .argument = argument
     };
-#endif
 
     wqTaskQueuePushBack(&wq->tasks, task);
     res = E_OK;
+#endif
   }
-  else
-    res = E_FULL;
+
+#ifdef CONFIG_GENERIC_WQ_UNIQUE_PROFILE
+  if (res != E_OK)
+    ++wq->rejects;
+#endif
 
   irqRestore(state);
+  /* Critical section end */
+
   return res;
 }
 /*----------------------------------------------------------------------------*/
 #ifdef CONFIG_GENERIC_WQ_PROFILE
 static void workQueueProfile(void *object, WqProfileCallback callback,
-    void *argument)
+    void *argument, bool clear)
 {
   struct WorkQueueDefault * const wq = object;
 
   for (size_t index = 0; index < wqTaskInfoArraySize(&wq->info); ++index)
   {
-    struct WqTaskDescriptor * const entry = wqTaskInfoArrayAt(&wq->info, index);
+    struct WqTaskDescriptor * const entry =
+        *wqTaskInfoArrayAt(&wq->info, index);
+
+    /* Critical section begin */
     const IrqState state = irqSave();
 
     const struct WqTaskInfo info = {
-        .task = entry->task,
+        .task = entry->callback,
         .count = entry->count,
         .execution = {
             entry->execution.max,
             entry->execution.min != WQ_COUNTER_MAX ? entry->execution.min : 0,
             entry->execution.total
+        },
+        .latency = {
+            entry->latency.max,
+            entry->latency.total
         }
     };
 
+    if (clear)
+    {
+      entry->count = 0;
+      entry->execution.max = 0;
+      entry->execution.min = WQ_COUNTER_MAX;
+      entry->execution.total = 0;
+      entry->latency.max = 0;
+      entry->latency.total = 0;
+    }
+
     irqRestore(state);
+    /* Critical section end */
+
     callback(argument, &info);
   }
 }
@@ -250,15 +339,16 @@ static enum Result workQueueStart(void *object)
 #endif
 
 #ifdef CONFIG_GENERIC_WQ_PROFILE
+  /* Critical section begin */
   state = irqSave();
 
   wqTaskInfoArrayClear(&wq->info);
-  wq->latency.max = 0;
-  wq->latency.min = WQ_COUNTER_MAX;
+  wq->rejects = 0;
   wq->watermark = 0;
   wq->timestamp = wqGetTime();
 
   irqRestore(state);
+  /* Critical section end */
 #endif
 
 #ifdef CONFIG_GENERIC_WQ_LOAD
@@ -310,10 +400,9 @@ static enum Result workQueueStart(void *object)
       /* Critical section begin */
       state = irqSave();
 
-      if (wq->latency.min > latency)
-        wq->latency.min = latency;
-      if (wq->latency.max < latency)
-        wq->latency.max = latency;
+      if (task.info->latency.max < latency)
+        task.info->latency.max = latency;
+      task.info->latency.total += latency;
 
       if (task.info->execution.min > execution)
         task.info->execution.min = execution;
@@ -338,20 +427,13 @@ static void workQueueStatistics(void *object, struct WqInfo *statistics)
   struct WorkQueueDefault * const wq = object;
 
 #ifdef CONFIG_GENERIC_WQ_PROFILE
-  const IrqState state = irqSave();
-
-  statistics->watermark = wq->watermark;
+  statistics->rejects = wq->rejects;
   statistics->uptime = wqGetTime() - wq->timestamp;
-  statistics->latency.max = wq->latency.max;
-  statistics->latency.min = wq->latency.min != WQ_COUNTER_MAX ?
-      wq->latency.min : 0;
-
-  irqRestore(state);
+  statistics->watermark = wq->watermark;
 #else
-  statistics->watermark = 0;
+  statistics->rejects = 0;
   statistics->uptime = 0;
-  statistics->latency.max = 0;
-  statistics->latency.min = 0;
+  statistics->watermark = 0;
 #endif
 
 #ifdef CONFIG_GENERIC_WQ_LOAD

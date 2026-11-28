@@ -8,6 +8,14 @@ config PLATFORM_LINUX_EVENT_QUEUE
 	bool "Event Queue"
 	default y
 
+config PLATFORM_LINUX_EVENT_QUEUE_PROFILE
+	bool "Enable profiling support"
+	default n
+	depends on PLATFORM_LINUX_EVENT_QUEUE
+	help
+	  This enables support for profiling and statistics functions.
+	  Information about task execution times and latency will be available.
+
 config PLATFORM_LINUX_MMF
 	bool "Memory mapped file"
 	default y
