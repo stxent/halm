@@ -160,3 +160,12 @@ void sysResetDisable(enum SysBlockReset block)
   if (block == RST_M0SUB || block == RST_M0APP)
     LPC_RGU->RESET_CTRL[index] = ~(LPC_RGU->RESET_ACTIVE_STATUS[index] | mask);
 }
+/*----------------------------------------------------------------------------*/
+void traceOutputEnable(void)
+{
+  /*
+   * The SWO signal of the LPC43xx devices is available on a dedicated pin
+   * without additional clock or pin configuration. Note that the LPC43xx
+   * requires a core frequency of 120MHz or lower for the SWO function.
+   */
+}

@@ -42,3 +42,12 @@ void sysFlashLatencyReset(void)
   /* Set safe latency settings */
   sysFlashLatencyUpdate(3);
 }
+/*----------------------------------------------------------------------------*/
+void traceOutputEnable(void)
+{
+  /*
+   * The ARM trace clock is fed through a divider that disables
+   * the clock when set to zero. Divide the main clock by one.
+   */
+  LPC_SYSCON->TRACECLKDIV = TRACECLKDIV_DIV(1);
+}

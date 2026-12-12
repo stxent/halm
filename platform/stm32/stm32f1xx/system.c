@@ -145,3 +145,10 @@ void sysResetPulse(enum SysBlockReset block)
   *reg &= ~mask;
   __dsb();
 }
+/*----------------------------------------------------------------------------*/
+void traceOutputEnable(void)
+{
+  /* Assign the trace pins for the asynchronous mode to output the SWO signal */
+  STM_DBG->CR = (STM_DBG->CR & ~DBGMCU_CR_TRACE_MODE_MASK)
+      | DBGMCU_CR_TRACE_IOEN | DBGMCU_CR_TRACE_MODE(DBGMCU_CR_TRACE_MODE_ASYNC);
+}

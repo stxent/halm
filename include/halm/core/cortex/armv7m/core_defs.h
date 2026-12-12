@@ -104,15 +104,19 @@ typedef struct
 
   /* Offset 0xED88: Cortex-M4 */
   __rw__ uint32_t CPACR; /* Coprocessor Access Control Register */
-  __ne__ uint32_t RESERVED3[93];
+  __ne__ uint32_t RESERVED3[28];
+
+  /* Offset 0xEDFC */
+  __rw__ uint32_t DEMCR; /* Debug Exception and Monitor Control Register */
+  __ne__ uint32_t RESERVED4[64];
 
   /* Offset 0xEF00 */
   __wo__ uint32_t STIR; /* Software Trigger Interrupt Register */
-  __ne__ uint32_t RESERVED4[19];
+  __ne__ uint32_t RESERVED5[19];
 
   /* Offset 0xEF50: Cortex-M7 */
   __wo__ uint32_t ICIALLU; /* Instruction Cache Invalidate All */
-  __ne__ uint32_t RESERVED5;
+  __ne__ uint32_t RESERVED6;
   __wo__ uint32_t ICIMVAU; /* Instruction Cache Invalidate by Address */
   __wo__ uint32_t DCIMVAC; /* Data Cache Invalidate by Address */
   __wo__ uint32_t DCISW; /* Data Cache Invalidate by Set/Way */
@@ -122,17 +126,17 @@ typedef struct
   __wo__ uint32_t DCCIMVAC; /* Data Cache Clean and Invalidate by Address */
   __wo__ uint32_t DCCISW; /* Data Cache Clean and Invalidate by Set/Way */
   __ne__ uint32_t BPIALL;
-  __ne__ uint32_t RESERVED6[5];
+  __ne__ uint32_t RESERVED7[5];
 
   /* Offset 0xEF90: Cortex-M7 */
   __rw__ uint32_t ITCMCR; /* Instruction TCM Control Register */
   __rw__ uint32_t DTCMCR; /* Data TCM Control Register */
   __rw__ uint32_t AHBPCR; /* AHBP Control Register */
   __rw__ uint32_t CACR; /* L1 Cache Control Register */
-  __rw__ uint32_t AHBSCR; /* AHB Slave Control Register */
-  __ne__ uint32_t RESERVED7;
-  __rw__ uint32_t ABFSR; /* Auxiliary Bus Fault Status Register */
+  __rw__ uint32_t AHBSCR; /* AHBP Slave Control Register */
   __ne__ uint32_t RESERVED8;
+  __rw__ uint32_t ABFSR; /* Auxiliary Bus Fault Status Register */
+  __ne__ uint32_t RESERVED9;
 
   /* Offset 0xEFB0: Cortex-M7 */
   union
@@ -215,6 +219,54 @@ typedef struct
     __ro__ uint32_t MVFR[3];
   };
 } FPU_Type;
+/*------------------Instrumentation Trace Macrocell---------------------------*/
+typedef struct
+{
+  /* Offset 0x000 */
+  __wo__ uint32_t STIM[32]; /* Stimulus Port Registers */
+  __ne__ uint32_t RESERVED0[864];
+
+  /* Offset 0xE00 */
+  __rw__ uint32_t TER; /* Trace Enable Register */
+  __ne__ uint32_t RESERVED1[15];
+
+  /* Offset 0xE40 */
+  __rw__ uint32_t TPR; /* Trace Privilege Register */
+  __ne__ uint32_t RESERVED2[15];
+
+  /* Offset 0xE80 */
+  __rw__ uint32_t TCR; /* Trace Control Register */
+  __ne__ uint32_t RESERVED3[75];
+
+  /* Offset 0xFB0 */
+  __wo__ uint32_t LAR; /* Lock Access Register */
+} ITM_Type;
+/*------------------Trace Port Interface Unit---------------------------------*/
+typedef struct
+{
+  /* Offset 0x000 */
+  __ro__ uint32_t SSPSR; /* Supported Parallel Port Size Register */
+
+  /* Offset 0x004 */
+  __rw__ uint32_t CSPSR; /* Current Parallel Port Size Register */
+  __ne__ uint32_t RESERVED0[2];
+
+  /* Offset 0x010 */
+  __rw__ uint32_t ACPR; /* Asynchronous Clock Prescaler Register */
+  __ne__ uint32_t RESERVED1[55];
+
+  /* Offset 0x0F0 */
+  __rw__ uint32_t SPPR; /* Selected Pin Protocol Register */
+  __ne__ uint32_t RESERVED2[131];
+
+  /* Offset 0x300 */
+  __ro__ uint32_t FFSR; /* Formatter and Flush Status Register */
+  __rw__ uint32_t FFCR; /* Formatter and Flush Control Register */
+  __ne__ uint32_t RESERVED3[810];
+
+  /* Offset 0xFB0 */
+  __wo__ uint32_t LAR; /* Lock Access Register */
+} TPIU_Type;
 /*----------------------------------------------------------------------------*/
 typedef struct
 {
@@ -222,7 +274,8 @@ typedef struct
   {
     struct
     {
-      __ne__ uint8_t RESERVED0[0xE010];
+      ITM_Type ITM;
+      __ne__ uint8_t RESERVED0[0xE010 - sizeof(ITM_Type)];
       SYSTICK_Type SYSTICK;
       __ne__ uint8_t RESERVED1[0xF0 - sizeof(SYSTICK_Type)];
       NVIC_Type NVIC;
@@ -230,11 +283,13 @@ typedef struct
       MPU_Type MPU;
       __ne__ uint8_t RESERVED3[0x1A4 - sizeof(MPU_Type)];
       FPU_Type FPU;
+      __ne__ uint8_t RESERVED4[0x310CC - sizeof(FPU_Type)];
+      TPIU_Type TPIU;
     };
 
     struct
     {
-      __ne__ uint8_t RESERVED4[0xE000];
+      __ne__ uint8_t RESERVED5[0xE000];
       SCB_Type SCB;
     };
   };
@@ -242,9 +297,11 @@ typedef struct
 /*----------------------------------------------------------------------------*/
 extern PPB_DOMAIN_Type PPB_DOMAIN;
 /*----------------------------------------------------------------------------*/
-#define SYSTICK   (&PPB_DOMAIN.SYSTICK)
-#define NVIC      (&PPB_DOMAIN.NVIC)
-#define MPU       (&PPB_DOMAIN.MPU)
-#define SCB       (&PPB_DOMAIN.SCB)
+#define ITM     (&PPB_DOMAIN.ITM)
+#define SYSTICK (&PPB_DOMAIN.SYSTICK)
+#define NVIC    (&PPB_DOMAIN.NVIC)
+#define MPU     (&PPB_DOMAIN.MPU)
+#define TPIU    (&PPB_DOMAIN.TPIU)
+#define SCB     (&PPB_DOMAIN.SCB)
 /*----------------------------------------------------------------------------*/
 #endif /* HALM_CORE_CORTEX_ARMV7M_CORE_DEFS_H_ */

@@ -45,6 +45,18 @@
 #define PWR_CSR_BRE                     BIT(9)
 /* VOS ready */
 #define PWR_CSR_VOSRDY                  BIT(14)
+/*------------------Debug MCU Configuration Register--------------------------*/
+/* Trace I/O Enable */
+#define DBGMCU_CR_TRACE_IOEN            BIT(5)
+
+/* Trace pin assignment mode */
+#define DBGMCU_CR_TRACE_MODE_MASK       BIT_FIELD(MASK(2), 6)
+#define DBGMCU_CR_TRACE_MODE(value)     BIT_FIELD((value), 6)
+#define DBGMCU_CR_TRACE_MODE_VALUE(reg) \
+    FIELD_VALUE((reg), DBGMCU_CR_TRACE_MODE_MASK, 6)
+
+/* Asynchronous trace mode: SWO signal on the TDO pin */
+#define DBGMCU_CR_TRACE_MODE_ASYNC      0x0
 /*------------------RTC Write Protection Register-----------------------------*/
 #define WPR_KEY_1                       0xCA
 #define WPR_KEY_2                       0x53

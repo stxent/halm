@@ -35,3 +35,9 @@ bool sysClockStatus(enum SysClockBranch branch)
 
   return CCGR_CG_VALUE(IMX_CCM->CCGR[index], offset) == CG_ON_ALL_MODES;
 }
+/*----------------------------------------------------------------------------*/
+void traceOutputEnable(void)
+{
+  /* Enable the clock gate of the trace port interface unit */
+  sysClockEnable(CLK_TRACE);
+}

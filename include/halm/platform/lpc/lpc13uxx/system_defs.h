@@ -54,5 +54,10 @@ enum
 #define SYSRESSTAT_WDT                  BIT(2)
 #define SYSRESSTAT_BOD                  BIT(3)
 #define SYSRESSTAT_SYSRST               BIT(4)
+/*------------------Trace Clock Divider register------------------------------*/
+#define TRACECLKDIV_DIV_MASK            BIT_FIELD(MASK(8), 0)
+#define TRACECLKDIV_DIV(value)          BIT_FIELD((value), 0)
+#define TRACECLKDIV_DIV_VALUE(reg) \
+    FIELD_VALUE((reg), TRACECLKDIV_DIV_MASK, 0)
 /*----------------------------------------------------------------------------*/
 #endif /* HALM_PLATFORM_LPC_LPC13UXX_SYSTEM_DEFS_H_ */

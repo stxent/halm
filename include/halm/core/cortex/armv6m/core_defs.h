@@ -73,8 +73,8 @@ typedef struct
 /*----------------------------------------------------------------------------*/
 extern PPB_DOMAIN_Type PPB_DOMAIN;
 /*----------------------------------------------------------------------------*/
-#define SYSTICK   (&PPB_DOMAIN.SYSTICK)
-#define NVIC      (&PPB_DOMAIN.NVIC)
-#define SCB       (&PPB_DOMAIN.SCB)
+#define SYSTICK (&PPB_DOMAIN.SYSTICK)
+#define NVIC    (&PPB_DOMAIN.NVIC)
+#define SCB     (&PPB_DOMAIN.SCB)
 /*----------------------------------------------------------------------------*/
 #endif /* HALM_CORE_CORTEX_ARMV6M_CORE_DEFS_H_ */
