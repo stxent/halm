@@ -23,6 +23,6 @@ void platformStartup(void)
     sysClockEnable(clocksToEnable[index]);
 
 #ifdef CONFIG_CORE_CORTEX_MPU
-  mpuEnable();
+  mpuEnable(true);
 #endif
 }

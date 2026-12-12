@@ -81,7 +81,7 @@ void platformStartup(void)
 #endif
 
 #ifdef CONFIG_CORE_CORTEX_MPU
-  mpuEnable();
+  mpuEnable(true);
 #endif
 
   nvicSetVectorTableOffset((uint32_t)&_stext);

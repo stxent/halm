@@ -35,6 +35,6 @@ void platformStartup(void)
     sysPowerDisable(blocksToDisable[index]);
 
 #ifdef CONFIG_CORE_CORTEX_MPU
-  mpuEnable();
+  mpuEnable(true);
 #endif
 }

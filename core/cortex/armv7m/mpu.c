@@ -23,8 +23,10 @@ static MpuRegion findFreeRegion(void);
  * Handles subregion disable mask calculation for large regions (> 128 bytes).
  *
  * @param address Starting address of the memory region to protect. Will be
- * aligned down to the nearest region boundary during computation.
- * @param size Requested size of the region in bytes. Must be non-zero.
+ * aligned down to the nearest region boundary during computation. Ignored
+ * for a 4GB region, the base address is fixed to 0 in this case.
+ * @param size Requested size of the region in bytes. Must be at least 32
+ * bytes, or 0, which is used to encode the entire 4 GB address space.
  * The function rounds this up to the next power of two if necessary.
  * @param attributes Pre-computed MPU attribute bits.
  * @param config Pointer to a structure where the computed configuration
@@ -35,6 +37,18 @@ static MpuRegion findFreeRegion(void);
 static bool computeAttributedRegion(uintptr_t address, size_t size,
     uint32_t attributes, struct MpuRegionConfig *config)
 {
+  if (size == 0)
+  {
+    /*
+     * The size argument cannot represent a region of 2^32 bytes,
+     * so zero is used to encode the entire 4 GB address space.
+     */
+    config->address = 0;
+    config->control = RASR_ENABLE | RASR_SIZE(31) | attributes;
+
+    return true;
+  }
+
   uint32_t regionSizePow = 31 - countLeadingZeros32((uint32_t)size);
 
   if (size & ((1UL << regionSizePow) - 1))
@@ -126,8 +140,11 @@ static MpuRegion findFreeRegion(void)
  * This function computes the MPU configuration and assigns it to a free region.
  * If successful, the region is configured and enabled in the MPU.
  *
- * @param address Starting address of the region, must be aligned appropriately.
- * @param size Region size in bytes, must be a power of two, minimum 32 bytes.
+ * @param address Starting address of the region. Will be aligned down to the
+ * nearest region boundary.
+ * @param size Region size in bytes, minimum 32 bytes, will be rounded up to
+ * the next power of two if needed. A size of 0 is used to encode the entire
+ * 4 GB address space. the address argument is ignored in this case.
  * @param preset MPU configuration preset defining memory type
  * and caching attributes.
  * @param access Privileged and unprivileged access permissions for the region.
@@ -168,8 +185,10 @@ MpuRegion mpuAddRegion(uintptr_t address, size_t size, enum MpuPreset preset,
  *
  * @param address Starting address of the region. Will be aligned down
  * to the nearest region boundary.
- * @param size Requested region size in bytes. Must be at least 32 bytes;
- * will be rounded up to the next power of two if needed.
+ * @param size Requested region size in bytes. Must be at least 32 bytes;
+ * will be rounded up to the next power of two if needed. A size of 0 is used
+ * to encode the entire 4 GB address space, the address argument is ignored
+ * in this case.
  * @param preset Memory type preset.
  * @param access Access permissions for privileged and unprivileged modes.
  * @param executable If @b false, sets the Execute Never bit to prevent
@@ -320,15 +339,19 @@ void mpuDisable(void)
 /**
  * Enable the Memory Protection Unit.
  *
- * Activates the MPU with default settings:
+ * Activates the MPU:
  *   - Enables the unit.
- *   - Allows default memory map for privileged mode.
+ *   - Optionally allows default memory map for privileged mode.
+ *
+ * @param useDefaultRegion If @b true, enables the background region,
+ * allowing privileged accesses to use the default memory map when no
+ * configured region matches.
  */
-void mpuEnable(void)
+void mpuEnable(bool useDefaultRegion)
 {
   __dsb();
 
-  MPU->CTRL = CTRL_ENABLE | CTRL_PRIVDEFENA;
+  MPU->CTRL = CTRL_ENABLE | (useDefaultRegion ? CTRL_PRIVDEFENA : 0);
 
   __dsb();
   __isb();

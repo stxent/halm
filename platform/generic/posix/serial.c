@@ -63,6 +63,7 @@ static bool getPortRate(struct Serial *, uint32_t *);
 static void onCloseCallback(uv_handle_t *);
 static void onInterfaceCallback(uv_poll_t *, int, int);
 static void setPortParameters(struct Serial *, const struct SerialConfig *);
+static bool setPortParity(struct Serial *, enum SerialParity);
 static bool setPortRate(struct Serial *, uint32_t);
 /*----------------------------------------------------------------------------*/
 static enum Result streamInit(void *, const void *);
@@ -188,27 +189,41 @@ static void setPortParameters(struct Serial *interface,
   settings.c_cc[VMIN] = 0;  /* Minimal data packet length */
   settings.c_cc[VTIME] = 0; /* Time to wait for data */
 
-  switch (config->parity)
-  {
-    case SERIAL_PARITY_ODD:
-      settings.c_cflag |= PARENB;  /* Use parity */
-      settings.c_cflag |= PARODD;  /* Odd parity */
-      break;
-
-    case SERIAL_PARITY_EVEN:
-      settings.c_cflag |= PARENB;  /* Use parity */
-      settings.c_cflag &= ~PARODD; /* Even parity */
-      break;
-
-    default:
-      settings.c_cflag &= ~PARENB; /* Disable parity */
-      break;
-  }
-
   tcsetattr(interface->descriptor, TCSANOW, &settings);
 
-  /* Configure baud rate */
+  /* Configure parity and baud rate */
+  setPortParity(interface, config->parity);
   setPortRate(interface, config->rate);
+}
+/*----------------------------------------------------------------------------*/
+static bool setPortParity(struct Serial *interface, enum SerialParity parity)
+{
+  struct termios settings;
+
+  /* Update parity settings, initial configuration must be already saved */
+  if (tcgetattr(interface->descriptor, &settings) != -1)
+  {
+    switch (parity)
+    {
+      case SERIAL_PARITY_ODD:
+        settings.c_cflag |= PARENB;  /* Use parity */
+        settings.c_cflag |= PARODD;  /* Odd parity */
+        break;
+
+      case SERIAL_PARITY_EVEN:
+        settings.c_cflag |= PARENB;  /* Use parity */
+        settings.c_cflag &= ~PARODD; /* Even parity */
+        break;
+
+      default:
+        settings.c_cflag &= ~PARENB; /* Disable parity */
+        break;
+    }
+
+    return tcsetattr(interface->descriptor, TCSANOW, &settings) != -1;
+  }
+  else
+    return false;
 }
 /*----------------------------------------------------------------------------*/
 static bool setPortRate(struct Serial *interface, uint32_t desiredRate)
@@ -378,6 +393,10 @@ static enum Result streamSetParam(void *object, int parameter, const void *data)
 
   switch ((enum SerialParameter)parameter)
   {
+    case IF_SERIAL_PARITY:
+      return setPortParity(interface, *(const uint8_t *)data) ?
+          E_OK : E_INTERFACE;
+
     case IF_SERIAL_RTS:
       return changePortFlag(interface, TIOCM_RTS, *(const uint8_t *)data) ?
           E_OK : E_INTERFACE;

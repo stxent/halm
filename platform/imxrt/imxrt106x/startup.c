@@ -112,7 +112,7 @@ void platformStartup(void)
 #endif
 
 #ifdef CONFIG_CORE_CORTEX_MPU
-  mpuEnable();
+  mpuEnable(true);
 #endif
 
   iCacheEnable();

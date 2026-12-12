@@ -54,7 +54,7 @@ void mpuReconfigureRegion(MpuRegion, const struct MpuRegionConfig *);
 void mpuRemoveRegion(MpuRegion);
 MpuRegion mpuReserveRegion(void);
 void mpuDisable(void);
-void mpuEnable(void);
+void mpuEnable(bool);
 
 void mpuReset(void);
 
