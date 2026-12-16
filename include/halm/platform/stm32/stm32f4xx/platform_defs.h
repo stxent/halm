@@ -396,7 +396,7 @@ typedef struct
     struct
     {
       __rw__ uint32_t BWTR;
-      __ne__ uint32_t RESERVED;
+      __ne__ uint32_t RESERVED0;
     } BANK_W[4];
   };
 } STM_FSMC_Type;

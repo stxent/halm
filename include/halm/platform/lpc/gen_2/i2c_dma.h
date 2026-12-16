@@ -44,10 +44,6 @@ struct I2CDma
   struct Dma *rxDma;
   /* DMA channel for data transmission */
   struct Dma *txDma;
-  // /* Pointer to an input or output buffer */
-  // uintptr_t buffer;
-  // /* Bytes to be received */
-  // size_t left;
 
   /* Address of the device, only 7-bit addresses are supported */
   uint8_t address;

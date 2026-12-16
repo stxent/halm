@@ -185,7 +185,7 @@ typedef struct
   __rw__ uint32_t CNDTR;
   __rw__ uint32_t CPAR;
   __rw__ uint32_t CMAR;
-  __ne__ uint32_t RESERVED;
+  __ne__ uint32_t RESERVED0;
 } STM_DMA_CHANNEL_Type;
 
 typedef struct

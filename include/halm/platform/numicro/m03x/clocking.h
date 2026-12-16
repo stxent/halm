@@ -53,7 +53,7 @@ struct ExternalOscConfig
    * internal crystal oscillator path and directly accept an external clock
    * signal as the reference source.
    */
-   bool bypass;
+  bool bypass;
 };
 
 /* Requires an ExternalOscConfig structure */

@@ -1841,7 +1841,6 @@ typedef struct
     __rw__ uint32_t ENDPOINTLISTADDR;
   };
 
-
   __rw__ uint32_t TTCTRL; /* Buffer status for embedded TT (host mode) */
   __rw__ uint32_t BURSTSIZE; /* Programmable burst size */
   __rw__ uint32_t TXFILLTUNING; /* Control performance tuning (host mode) */
@@ -1992,7 +1991,7 @@ typedef struct
     __rw__ uint32_t WAITPAG;
     __rw__ uint32_t WAITWR;
     __rw__ uint32_t WAITTURN;
-    __ne__ uint32_t RESERVED;
+    __ne__ uint32_t RESERVED5;
   } STATIC[4];
 } LPC_EMC_Type;
 /*------------------Global Input Multiplexer Array----------------------------*/

@@ -603,7 +603,8 @@ typedef struct {
 } BL_UART_Type;
 /*----------------------------------------------------------------------------*/
 // TODO
-struct BL_TODO_Type {
+struct BL_TODO_Type
+{
   __ne__ uint32_t RESERVED0;
 };
 

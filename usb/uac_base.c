@@ -1041,7 +1041,7 @@ static enum Result handleCommonInterfaceRequest(struct UacBase *driver,
     if (res != E_OK)
     {
       usbTrace("uac: unknown GET request with index %04X, value %04X",
-         packet->index, packet->value);
+          packet->index, packet->value);
     }
   }
   else
