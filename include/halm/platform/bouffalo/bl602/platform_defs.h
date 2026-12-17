@@ -12,6 +12,23 @@
 #define HALM_PLATFORM_BOUFFALO_BL602_PLATFORM_DEFS_H_
 /*----------------------------------------------------------------------------*/
 #include <stdint.h>
+/*----------------------------------------------------------------------------*/
+typedef struct
+{
+  /* Offset 0x000 */
+  __rw__ uint32_t CMD;
+  __rw__ uint32_t CONFIG1;
+  __rw__ uint32_t CONFIG2;
+  __rw__ uint32_t SCN_POS1;
+  __rw__ uint32_t SCN_POS2;
+  __rw__ uint32_t SCN_NEG1;
+  __rw__ uint32_t SCN_NEG2;
+  __ro__ uint32_t STATUS;
+  __rw__ uint32_t ISR;
+  __ro__ uint32_t RESULT;
+  __ro__ uint32_t RAW_RESULT;
+  __rw__ uint32_t DEFINE;
+} BL_ADC_Type;
 /*------------------Always-On peripheral--------------------------------------*/
 typedef struct
 {
@@ -39,23 +56,31 @@ typedef struct
   __rw__ uint32_t ACOMP0_CTRL;
   __rw__ uint32_t ACOMP1_CTRL;
   __rw__ uint32_t ACOMP_CTRL;
-  __rw__ uint32_t GPADC_REG_CMD;
-  __rw__ uint32_t GPADC_REG_CONFIG1;
-  __rw__ uint32_t GPADC_REG_CONFIG2;
-  __rw__ uint32_t GPADC_REG_SCN_POS1;
-  __rw__ uint32_t GPADC_REG_SCN_POS2;
 
-  /* Offset 0x120 */
-  __rw__ uint32_t GPADC_REG_SCN_NEG1;
-  __rw__ uint32_t GPADC_REG_SCN_NEG2;
-  __rw__ uint32_t GPADC_REG_STATUS;
-  __rw__ uint32_t GPADC_REG_ISR;
-  __rw__ uint32_t GPADC_REG_RESULT;
-  __rw__ uint32_t GPADC_REG_RAW_RESULT;
-  __rw__ uint32_t GPADC_REG_DEFINE;
+  /* Offset 0x10C: ADC registers */
+  union
+  {
+    struct
+    {
+      __rw__ uint32_t GPADC_REG_CMD;
+      __rw__ uint32_t GPADC_REG_CONFIG1;
+      __rw__ uint32_t GPADC_REG_CONFIG2;
+      __rw__ uint32_t GPADC_REG_SCN_POS1;
+      __rw__ uint32_t GPADC_REG_SCN_POS2;
+      __rw__ uint32_t GPADC_REG_SCN_NEG1;
+      __rw__ uint32_t GPADC_REG_SCN_NEG2;
+      __rw__ uint32_t GPADC_REG_STATUS;
+      __rw__ uint32_t GPADC_REG_ISR;
+      __rw__ uint32_t GPADC_REG_RESULT;
+      __rw__ uint32_t GPADC_REG_RAW_RESULT;
+      __rw__ uint32_t GPADC_REG_DEFINE;
+    };
+
+    BL_ADC_Type GPADC_REG;
+  };
+
+  /* Offset 0x13C */
   __rw__ uint32_t HBNCORE_RESV0;
-
-  /* Offset 0x140 */
   __rw__ uint32_t HBNCORE_RESV1;
 } BL_AON_Type;
 /*------------------Core Local Interrupt Controller---------------------------*/
@@ -260,6 +285,20 @@ typedef struct
   __rw__ uint32_t TZC_GLB_CTRL2;
   __rw__ uint32_t TZC_GLB_CTRL3;
 } BL_GLB_Type;
+/*------------------Universal DAC/ADC/ACOMP interface control-----------------*/
+typedef struct
+{
+  /* Offset 0x000 */
+  __rw__ uint32_t GPADC_CONFIG;
+  __ro__ uint32_t GPADC_DMA_RDATA;
+  __ne__ uint32_t RESERVED0[14];
+
+  /* Offset 0x040 */
+  __rw__ uint32_t GPDAC_CONFIG;
+  __rw__ uint32_t GPDAC_DMA_CONFIG;
+  __wo__ uint32_t GPDAC_DMA_WDATA;
+  __ro__ uint32_t GPDAC_TX_FIFO_STATUS;
+} BL_GPIP_Type;
 /*------------------Hibernation controller------------------------------------*/
 typedef struct
 {
@@ -609,7 +648,6 @@ struct BL_TODO_Type
 };
 
 typedef struct BL_TODO_Type BL_MIX_Type;
-typedef struct BL_TODO_Type BL_GPIP_Type;
 typedef struct BL_TODO_Type BL_SEC_Type;
 typedef struct BL_TODO_Type BL_TZ_Type;
 typedef struct BL_TODO_Type BL_EFUSE_Type;
@@ -673,6 +711,7 @@ extern PB_DOMAIN_Type PB_DOMAIN;
 #define BL_CLIC         (&CLIC_DOMAIN.CLIC)
 
 #define BL_GLB          (&PB_DOMAIN.GLB)
+#define BL_GPIP         (&PB_DOMAIN.GPIP)
 #define BL_L1C          (&PB_DOMAIN.L1C)
 #define BL_UART0        (&PB_DOMAIN.UART0)
 #define BL_UART1        (&PB_DOMAIN.UART1)
@@ -684,5 +723,6 @@ extern PB_DOMAIN_Type PB_DOMAIN;
 #define BL_PDS          (&PB_DOMAIN.PDS)
 #define BL_HBN          (&PB_DOMAIN.HBN)
 #define BL_AON          (&PB_DOMAIN.AON)
+#define BL_ADC          (&PB_DOMAIN.AON.GPADC_REG)
 /*----------------------------------------------------------------------------*/
 #endif /* HALM_PLATFORM_BOUFFALO_BL602_PLATFORM_DEFS_H_ */
