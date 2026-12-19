@@ -24,7 +24,9 @@ static inline void __delay(uint32_t count)
       "    NOP\n"
       "    SUBS %[count], %[count], #1\n"
       "    BCS 1b\n"
+#ifndef __clang__
       ".syntax divided"
+#endif
       : [count] "=r" (count)
       : "0" (count)
   );

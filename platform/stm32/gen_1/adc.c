@@ -59,18 +59,13 @@ static void interruptHandler(void *object)
 {
   struct Adc * const interface = object;
   STM_ADC_Type * const reg = interface->base.reg;
-
-  const struct AdcPin *pin = interface->pins;
   uint16_t *buffer = interface->buffer;
 
   /* Clear pending data interrupt flags */
   reg->SR = 0;
 
   for (size_t index = 0; index < interface->count; ++index)
-  {
     *buffer++ = (uint16_t)reg->JDR[index];
-    ++pin;
-  }
 
   if (interface->callback != nullptr)
     interface->callback(interface->callbackArgument);
