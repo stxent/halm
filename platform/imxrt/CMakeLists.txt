@@ -9,6 +9,7 @@ list(APPEND STARTUP_FILES "startup.c")
 list(APPEND STARTUP_FILES "${CMAKE_SYSTEM_SOC}/startup.c")
 
 list(APPEND SOURCE_FILES "../pin.c")
+list(APPEND SOURCE_FILES "flexram.c")
 list(APPEND SOURCE_FILES "${CMAKE_SYSTEM_SOC}/clocking.c")
 list(APPEND SOURCE_FILES "${CMAKE_SYSTEM_SOC}/pin.c")
 list(APPEND SOURCE_FILES "${CMAKE_SYSTEM_SOC}/system.c")

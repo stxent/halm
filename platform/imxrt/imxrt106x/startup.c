@@ -8,6 +8,7 @@
 #include <halm/core/cortex/fpu.h>
 #include <halm/core/cortex/mpu.h>
 #include <halm/core/cortex/nvic.h>
+#include <halm/platform/imxrt/flexram.h>
 #include <halm/platform/imxrt/system.h>
 #include <stddef.h>
 /*----------------------------------------------------------------------------*/
@@ -106,6 +107,10 @@ void platformStartup(void)
     sysClockDisable(clocksToDisable[index]);
   for (size_t index = 0; index < ARRAY_SIZE(clocksToEnable); ++index)
     sysClockEnable(clocksToEnable[index]);
+
+  /* Configure FlexRAM memory regions */
+  flexramSetupMemory(CONFIG_PLATFORM_IMXRT_ITCM_SIZE * FLEXRAM_BANK_SIZE,
+      CONFIG_PLATFORM_IMXRT_DTCM_SIZE * FLEXRAM_BANK_SIZE);
 
 #ifdef CONFIG_CORE_CORTEX_FPU
   fpuEnable();

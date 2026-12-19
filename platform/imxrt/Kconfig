@@ -1,3 +1,31 @@
+config PLATFORM_IMXRT_OCRAM1_SIZE
+	int
+	default 16 if FAMILY_IMXRT106X
+
+menu "Memory settings"
+
+config PLATFORM_IMXRT_ITCM_SIZE
+	int "ITCM size"
+	default 4 if FAMILY_IMXRT106X
+	range 0 PLATFORM_IMXRT_OCRAM1_SIZE
+	help
+	  Size of the ITCM region carved out of the FlexRAM. The ITCM and
+	  DTCM regions together must not exceed OCRAM1 size. The banks
+	  left over after the ITCM and DTCM allocation are configured
+	  as OCRAM. Size is measured in number of 32 KB sectors.
+
+config PLATFORM_IMXRT_DTCM_SIZE
+	int "DTCM size"
+	default 4 if FAMILY_IMXRT106X
+	range 0 PLATFORM_IMXRT_OCRAM1_SIZE
+	help
+	  Size of the DTCM region carved out of the FlexRAM. The ITCM and
+	  DTCM regions together must not exceed OCRAM1 size. The banks
+	  left over after the ITCM and DTCM allocation are configured
+	  as OCRAM. Size is measured in number of 32 KB sectors.
+
+endmenu
+
 menu "Power settings"
 
 config PM
